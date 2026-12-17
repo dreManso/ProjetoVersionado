@@ -7,7 +7,8 @@ Três movimentos mudam o estoque:
               REAL (pesado ou contado). Perdas (gordura, água do descongelamento,
               cozimento) e ganhos (arroz, feijão) ficam embutidos no custo.
   VENDA     → baixa os componentes da ficha do prato, um nível só
-              (as porções prontas), nunca o insumo cru.
+              (as porções prontas), nunca o insumo cru. Um prato usado dentro
+              de outro não tem estoque: a venda baixa os componentes dele.
 
 Reposição: consumo médio das últimas 4 semanas (semana de 6 dias de trabalho),
 multiplicado pelos dias de cobertura de cada item, descendo pela cadeia
@@ -177,6 +178,20 @@ def unit_cost(item: Item, _memo=None, _stack=None):
     return result
 
 
+def stock_components(dish: Item, quantity: float = 1.0) -> list:
+    """O que `quantity` pratos tiram do estoque: [(item, quantidade)].
+    Um prato usado como componente de outro (ex.: porção de arroz montada na hora)
+    não tem estoque: é aberto nos componentes da ficha dele."""
+    out = []
+    for line in dish.recipe:
+        q = line.quantity * quantity
+        if line.component.kind == "venda":
+            out += stock_components(line.component, q)
+        else:
+            out.append((line.component, q))
+    return out
+
+
 def cost_breakdown(item: Item) -> dict:
     memo = {}
     cost, issues = unit_cost(item, memo)
@@ -199,6 +214,9 @@ def cost_breakdown(item: Item) -> dict:
             "display_unit": shown_unit,
             "unit_cost": None if c is None else round(c, 6),
             "total": None if c is None else round(c * line.cost_quantity, 4),
+            # prato dentro de prato: o que vem junto no custo (inclusive embalagens)
+            "includes": [l.component.name for l in line.component.recipe]
+            if line.component.kind == "venda" else [],
         })
     suggested = {}
     sold = item.kind == "venda" or bool(item.selling_price)
@@ -337,8 +355,8 @@ def replenishment(db: Session, now=None) -> dict:
     demand = defaultdict(float)
     for d in dishes:
         rate = sold.get(d.id, 0.0)
-        for line in d.recipe if rate else []:
-            demand[line.component_id] += rate * line.quantity
+        for comp, q in stock_components(d, rate) if rate else []:
+            demand[comp.id] += q
     for it in items:   # vendidos direto (refrigerante): a venda tira do próprio item
         demand[it.id] += sold.get(it.id, 0.0)
     for it in order:

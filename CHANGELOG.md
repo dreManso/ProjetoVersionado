@@ -2,6 +2,13 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.10.0 — 17/12/2026
+- Prato dentro de prato: na ficha de um prato, dá para usar outro prato já cadastrado como componente (ex.: a porção de arroz ou a porção de feijão), além dos insumos e itens produzidos.
+- O custo do prato usado entra inteiro, com tudo o que está na ficha dele, inclusive a embalagem. Se mudar o custo da porção de arroz, todos os pratos que a usam mudam junto.
+- No custo detalhado, o prato usado mostra o que vem junto ("inclui: ...").
+- A venda baixa do estoque os componentes do prato de dentro (a porção pronta, o pote), e a lista de compras desce por ele também.
+- Item produzido continua não podendo usar prato na ficha.
+
 ## 2.9.0 — 10/11/2026
 - Revenda sem cadastro duplo: no item comprado (refrigerante, água, cerveja...), marque "Também vendo direto ao cliente" e informe o preço. Não precisa criar um prato.
 - O item aparece no fechamento de vendas e na aba "Pratos do cardápio" (marcado "venda direta"), com lucro, CMV e preço iFood.

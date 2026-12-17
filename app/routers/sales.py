@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Item, Movement, Sale
 from ..schemas import SalesIn
-from ..services import add_movement, current_cost, get_setting, ifood_price, to_datetime
+from ..services import add_movement, current_cost, get_setting, ifood_price, stock_components, to_datetime
 
 router = APIRouter()
 
@@ -37,9 +37,9 @@ def register_sales(data: SalesIn, db: Session = Depends(get_db)):
                          notes=f"Venda direta × {line.quantity:g}", sale_id=sale.id)
         elif not dish.recipe:
             warnings.append(f"{dish.name}: sem ficha técnica, nada foi baixado do estoque")
-        for comp_line in dish.recipe if dish.kind == "venda" else []:
-            comp = comp_line.component
-            add_movement(db, comp, -comp_line.quantity * line.quantity, "venda",
+        # prato dentro de prato é aberto nos componentes dele (prato não tem estoque)
+        for comp, q in stock_components(dish, line.quantity) if dish.kind == "venda" else []:
+            add_movement(db, comp, -q, "venda",
                          unit_cost=current_cost(comp), when=when,
                          notes=f"{dish.name} × {line.quantity:g}", sale_id=sale.id)
         created += 1

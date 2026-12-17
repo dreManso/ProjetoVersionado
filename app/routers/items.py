@@ -102,9 +102,11 @@ def _apply(db: Session, item: Item, data: ItemIn):
     if data.kind == "compra" and data.recipe:
         raise HTTPException(400, "Insumo comprado não tem ficha técnica")
     if item.id and data.kind == "venda":
-        used = db.query(RecipeLine).filter_by(component_id=item.id).count()
+        # prato pode estar na ficha de outro prato, mas não na de um item produzido
+        used = (db.query(RecipeLine).join(Item, RecipeLine.parent_id == Item.id)
+                .filter(RecipeLine.component_id == item.id, Item.kind != "venda").count())
         if used:
-            raise HTTPException(400, "Este item é componente de outras fichas e não pode virar prato")
+            raise HTTPException(400, "Este item é usado na ficha de itens produzidos e não pode virar prato")
 
     ids = [l.component_id for l in data.recipe]
     if len(ids) != len(set(ids)):
@@ -114,8 +116,8 @@ def _apply(db: Session, item: Item, data: ItemIn):
         comp = db.get(Item, line.component_id)
         if not comp:
             raise HTTPException(400, f"Componente {line.component_id} não existe")
-        if comp.kind == "venda":
-            raise HTTPException(400, f"'{comp.name}' é um prato e não pode ser componente")
+        if comp.kind == "venda" and data.kind != "venda":
+            raise HTTPException(400, f"'{comp.name}' é um prato: só pode entrar na ficha de outro prato")
         if item.id and (comp.id == item.id or creates_cycle(db, item.id, comp.id)):
             raise HTTPException(400, f"'{comp.name}' já usa este item: a ficha ficaria circular")
         try:

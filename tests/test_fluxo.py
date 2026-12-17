@@ -125,7 +125,84 @@ def test_custo_da_ficha_em_cadeia_peito_bife_file():
     assert p["cmv_percent"] == pytest.approx(10.0)
 
 
-def test_ficha_circular_e_prato_como_componente_sao_bloqueados():
+def montar_prato_com_prato():
+    """Porção de arroz (prato, com pote) usada dentro do Estrogonofe."""
+    arroz = item(name="Arroz cozido porção", kind="producao", unit="un", yield_quantity=10, avg_cost=0)
+    pote = item(name="Pote 200 ml", kind="compra", unit="un", avg_cost=0.6)
+    marmita = item(name="Marmita 750 ml", kind="compra", unit="un", avg_cost=1.8)
+    bife = item(name="Bife", kind="compra", unit="un", avg_cost=5.0)
+    arroz_cru = item(name="Arroz cru", kind="compra", unit="kg", avg_cost=6.0)
+    client.put(f"/api/items/{arroz['id']}", json={"name": "Arroz cozido porção", "kind": "producao", "unit": "un",
+                                                  "yield_quantity": 10,
+                                                  "recipe": [{"component_id": arroz_cru["id"], "quantity": 1}]})
+    porcao = item(name="Porção de arroz", kind="venda", selling_price=5,
+                  recipe=[{"component_id": arroz["id"], "quantity": 1},
+                          {"component_id": pote["id"], "quantity": 1}])
+    estrog = item(name="Estrogonofe", kind="venda", selling_price=30,
+                  recipe=[{"component_id": bife["id"], "quantity": 1},
+                          {"component_id": porcao["id"], "quantity": 1},
+                          {"component_id": marmita["id"], "quantity": 1}])
+    return arroz, pote, marmita, bife, porcao, estrog
+
+
+def test_prato_pode_usar_outro_prato_e_o_custo_entra_inteiro():
+    arroz, pote, marmita, bife, porcao, estrog = montar_prato_com_prato()
+    assert get(porcao["id"])["unit_cost"] == pytest.approx(0.6 + 0.6)          # arroz 0,60 + pote 0,60
+    assert get(estrog["id"])["unit_cost"] == pytest.approx(5.0 + 1.2 + 1.8)    # bife + porção + marmita
+    c = client.get(f"/api/items/{estrog['id']}/cost").json()
+    linha = next(l for l in c["lines"] if l["name"] == "Porção de arroz")
+    assert linha["kind"] == "venda" and linha["total"] == pytest.approx(1.2)
+    assert linha["includes"] == ["Arroz cozido porção", "Pote 200 ml"]
+    # mudar o custo do prato de dentro muda o de fora
+    client.put(f"/api/items/{pote['id']}", json={"name": "Pote 200 ml", "kind": "compra", "unit": "un",
+                                                 "avg_cost": 1.0})
+    assert get(estrog["id"])["unit_cost"] == pytest.approx(5.0 + 1.6 + 1.8)
+
+
+def test_venda_de_prato_com_prato_baixa_os_componentes_do_prato_de_dentro():
+    arroz, pote, marmita, bife, porcao, estrog = montar_prato_com_prato()
+    for i in (arroz, pote, marmita, bife):
+        client.post("/api/stock/adjust", json={"item_id": i["id"], "counted_quantity": 20})
+    r = client.post("/api/sales", json={"lines": [{"item_id": estrog["id"], "quantity": 3}]})
+    assert r.status_code == 201, r.text
+    assert get(bife["id"])["stock"] == pytest.approx(17)
+    assert get(arroz["id"])["stock"] == pytest.approx(17)
+    assert get(pote["id"])["stock"] == pytest.approx(17)
+    assert get(marmita["id"])["stock"] == pytest.approx(17)
+    assert get(porcao["id"])["stock"] == 0          # prato não tem estoque
+    sale_id = client.get("/api/sales").json()[0]["id"]
+    client.delete(f"/api/sales/{sale_id}")
+    assert get(arroz["id"])["stock"] == pytest.approx(20)
+    assert get(pote["id"])["stock"] == pytest.approx(20)
+
+
+def test_reposicao_desce_pelo_prato_de_dentro():
+    arroz, pote, marmita, bife, porcao, estrog = montar_prato_com_prato()
+    client.post("/api/sales", json={"lines": [{"item_id": estrog["id"], "quantity": 12}]})
+    rep = client.get("/api/reports/replenishment").json()
+    nomes = {r["name"] for r in rep["buy"]} | {r["name"] for r in rep["produce"]}
+    assert {"Pote 200 ml", "Arroz cozido porção", "Arroz cru"} <= nomes
+
+
+def test_prato_dentro_de_prato_regras():
+    arroz, pote, marmita, bife, porcao, estrog = montar_prato_com_prato()
+    # ficha circular entre pratos
+    r = client.put(f"/api/items/{porcao['id']}", json={"name": "Porção de arroz", "kind": "venda",
+                                                       "recipe": [{"component_id": estrog["id"], "quantity": 1}]})
+    assert r.status_code == 400
+    # prato usado em outro prato pode continuar prato (salvar de novo funciona)
+    r = client.put(f"/api/items/{porcao['id']}", json={"name": "Porção de arroz", "kind": "venda", "selling_price": 6,
+                                                       "recipe": [{"component_id": arroz["id"], "quantity": 1}]})
+    assert r.status_code == 200, r.text
+    # item usado por um produzido não pode virar prato
+    molho = item(name="Molho", kind="producao", unit="kg", yield_quantity=1,
+                 recipe=[{"component_id": arroz["id"], "quantity": 1}])
+    r = client.put(f"/api/items/{arroz['id']}", json={"name": "Arroz cozido porção", "kind": "venda"})
+    assert r.status_code == 400
+    assert molho
+
+
+def test_ficha_circular_e_prato_em_item_produzido_sao_bloqueados():
     a = item(name="A", kind="producao", unit="kg", yield_quantity=1)
     b = item(name="B", kind="producao", unit="kg", yield_quantity=1,
              recipe=[{"component_id": a["id"], "quantity": 1}])

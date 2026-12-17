@@ -209,7 +209,7 @@ const $ = id => document.getElementById(id);
 const HELP = {
   compra: 'O que vem do fornecedor. O custo é atualizado pela média das compras (peso bruto e valor total).',
   producao: 'O que a cozinha produz ou fraciona e guarda em estoque. A ficha diz o que entra em UMA receita e o rendimento diz o que sai de fato.',
-  venda: 'Pratos do cardápio. A ficha diz o que vai em 1 prato (porções, molhos, embalagens). A venda baixa exatamente esses itens. Refrigerante, água e outros itens de revenda não precisam de prato: no item comprado, marque "Também vendo direto ao cliente".',
+  venda: 'Pratos do cardápio. A ficha diz o que vai em 1 prato (porções, molhos, embalagens e até outro prato pronto, como uma porção de arroz). A venda baixa exatamente esses itens. Refrigerante, água e outros itens de revenda não precisam de prato: no item comprado, marque "Também vendo direto ao cliente".',
 };
 
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
@@ -282,7 +282,7 @@ function toggleKind() {
   document.querySelectorAll('.show-recipe').forEach(e => e.classList.toggle('d-none', k === 'compra'));
   $('recipe-help').textContent = k === 'producao'
     ? 'Quantidades de UMA receita/lote. A perda (casca, descongelamento...) aumenta só o custo da linha. Escolha g ou kg (mL ou L) em cada linha.'
-    : 'Quantidades para montar 1 prato (ex.: 1 porção de arroz, 300 g de macarrão, 1 embalagem). A perda aumenta só o custo da linha. Escolha g ou kg (mL ou L) em cada linha.';
+    : 'Quantidades para montar 1 prato (ex.: 1 porção de arroz, 300 g de macarrão, 1 embalagem). Também dá para usar outro prato já cadastrado: o custo dele entra inteiro, com a embalagem que estiver na ficha dele. A perda aumenta só o custo da linha. Escolha g ou kg (mL ou L) em cada linha.';
   updateUnits();
 }
 function updateUnits() {
@@ -429,9 +429,11 @@ function openEdit(id) {
 }
 
 function componentOptions(selected) {
-  const opts = all.filter(i => i.kind !== 'venda' && (!editing || i.id !== editing.id))
+  // num prato, dá para usar outro prato pronto (ex.: porção de arroz) como componente
+  const dish = $('f-kind').value === 'venda';
+  const opts = all.filter(i => (i.kind !== 'venda' || dish) && (!editing || i.id !== editing.id))
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-  return '<option value="">— escolha —</option>' + ['compra', 'producao'].map(k =>
+  return '<option value="">— escolha —</option>' + (dish ? ['compra', 'producao', 'venda'] : ['compra', 'producao']).map(k =>
     `<optgroup label="${KIND_LABEL[k]}">` + opts.filter(o => o.kind === k).map(o =>
       `<option value="${o.id}" ${o.id === selected ? 'selected' : ''}>${esc(o.name)} (${o.unit})</option>`).join('') + '</optgroup>').join('');
 }
@@ -588,7 +590,8 @@ async function viewCost(id) {
     $('cBody').innerHTML = `
       <table class="table table-sm">
         <thead class="table-dark"><tr><th>Componente</th><th class="num">Quantidade</th><th class="num">Perda (só custo)</th><th class="num">Custo unit.</th><th class="num">Total</th></tr></thead>
-        <tbody>${c.lines.map(l => `<tr><td>${esc(l.name)} <span class="badge kind-${l.kind}">${KIND_LABEL[l.kind]}</span></td>
+        <tbody>${c.lines.map(l => `<tr><td>${esc(l.name)} <span class="badge kind-${l.kind}">${KIND_LABEL[l.kind]}</span>
+          ${l.includes && l.includes.length ? `<div class="help">inclui: ${l.includes.map(esc).join(', ')}</div>` : ''}</td>
           <td class="num">${qty(l.display_quantity, l.display_unit)}</td>
           <td class="num">${l.loss_percent ? pct(l.loss_percent) : '—'}</td>
           <td class="num">${unitPrice(l.unit_cost, l.unit)}</td><td class="num">${brl(l.total)}</td></tr>`).join('')}</tbody>
