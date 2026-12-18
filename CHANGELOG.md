@@ -2,6 +2,9 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.12.1 — 18/12/2026
+- Corrigido: ao arrastar itens na lista aparecia o erro "api.reorderItems is not a function". O navegador tinha guardado a tela nova junto com um arquivo antigo de antes da atualização. Agora cada tela pede os arquivos da versão instalada (o endereço muda a cada versão), então uma atualização nunca mais mistura arquivo novo com arquivo velho, e não é preciso apertar Ctrl+F5.
+
 ## 2.12.0 — 18/12/2026
 - Duplicar: novo botão em cada item da lista (e "Duplicar" dentro do cadastro) para criar uma variação. A cópia vem com a ficha técnica, o preço, a categoria e o resto do cadastro iguais; é só trocar o nome e o que for diferente e salvar. O estoque não é copiado.
 - Categorias: campo "Categoria" no cadastro (ex.: Massas, Pratos, Bebidas, Embalagens). A lista de cada aba aparece separada por categoria.

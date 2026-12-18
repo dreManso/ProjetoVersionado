@@ -554,3 +554,19 @@ def test_categoria_e_ordem_arrastada():
     # mandar vazia tira
     client.put(f"/api/items/{a['id']}", json={"name": "Suco", "kind": "compra", "unit": "un", "category": ""})
     assert get(a["id"])["category"] is None
+
+
+def test_telas_pedem_scripts_da_versao_atual():
+    from app.version import __version__
+    r = client.get("/itens.html")
+    assert r.status_code == 200
+    assert f'src="/js/api.js?v={__version__}"' in r.text
+    assert f'href="/css/app.css?v={__version__}"' in r.text
+    assert r.headers["cache-control"] == "no-cache"
+    assert client.get(f"/js/api.js?v={__version__}").status_code == 200
+    assert client.get("/").status_code == 200 and "api.js?v=" in client.get("/").text
+
+
+def test_tela_guardada_de_versao_anterior_recebe_a_pagina_nova():
+    r = client.get("/itens.html", headers={"If-None-Match": '"etag-antigo"', "If-Modified-Since": "Fri, 18 Dec 2026 00:00:00 GMT"})
+    assert r.status_code == 200 and "api.js?v=" in r.text

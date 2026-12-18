@@ -1,6 +1,7 @@
+import re
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -28,13 +29,30 @@ app.include_router(reports.router, prefix="/api/reports", tags=["Relatórios"])
 app.include_router(settings.router, prefix="/api/settings", tags=["Configurações"])
 
 
+_ASSET_REF = re.compile(r'(src|href)="(/(?:js|css)/[^"?]+)"')
+
+
 @app.middleware("http")
 async def no_stale_frontend(request, call_next):
     """Telas, scripts e estilos: o navegador sempre confere se mudaram (ETag), para que uma
     atualização do app não fique misturando arquivo novo com arquivo velho guardado em cache."""
+    path = request.url.path
+    if path.startswith("/api") or path.startswith("/vendor"):
+        return await call_next(request)
+    if not path.startswith(("/js/", "/css/")):
+        # tela: sempre manda a página inteira (sem "não mudou", 304), para os endereços com a
+        # versão chegarem mesmo a quem guardou a página de uma versão anterior
+        request.scope["headers"] = [(k, v) for k, v in request.scope["headers"]
+                                    if k not in (b"if-none-match", b"if-modified-since")]
     response = await call_next(request)
-    if not request.url.path.startswith("/api") and not request.url.path.startswith("/vendor"):
-        response.headers["Cache-Control"] = "no-cache"
+    response.headers["Cache-Control"] = "no-cache"
+    if response.headers.get("content-type", "").startswith("text/html"):
+        # /js/api.js → /js/api.js?v=2.12.1: a cada versão o endereço muda e o navegador
+        # é obrigado a buscar o script novo (o cache antigo não serve mais).
+        body = b"".join([chunk async for chunk in response.body_iterator])
+        html = _ASSET_REF.sub(lambda m: f'{m.group(1)}="{m.group(2)}?v={__version__}"', body.decode("utf-8"))
+        headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "etag", "last-modified")}
+        return Response(html, status_code=response.status_code, headers=headers, media_type="text/html")
     return response
 
 
