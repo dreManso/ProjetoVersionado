@@ -27,3 +27,11 @@ body { background: #f6f7f9; }
 .calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .calc-keys .btn { padding: 8px 0; font-size: 1.1rem; font-weight: 600; }
 @media print { .calc-btn, .calc-hint, .calc-panel { display: none !important; } }
+
+/* lista arrastável (itens e categorias) */
+#list tr[draggable="true"] { cursor: grab; }
+#list .drag-handle { cursor: grab; }
+#list .dragging { opacity: .4; }
+#list .cat-row td { background: var(--bs-tertiary-bg, #f1f3f5); }
+#list tr.drop-before > td, #list tbody.drop-before > tr:first-child > td { box-shadow: inset 0 3px 0 var(--bs-primary, #0d6efd); }
+#list tr.drop-after > td, #list tbody.drop-after > tr:last-child > td { box-shadow: inset 0 -3px 0 var(--bs-primary, #0d6efd); }

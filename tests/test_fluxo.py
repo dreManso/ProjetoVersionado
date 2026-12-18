@@ -531,3 +531,26 @@ def test_item_comprado_vendido_direto_sem_cadastrar_prato():
     agua = item(name="Água", kind="compra", unit="un")
     assert agua["direct_sale"] is False
     assert client.post("/api/sales", json={"lines": [{"item_id": agua["id"], "quantity": 1}]}).status_code == 400
+
+
+def test_categoria_e_ordem_arrastada():
+    a = item(name="Suco", kind="compra", unit="un")
+    b = item(name="Água", kind="compra", unit="un", category=" Bebidas ")
+    c = item(name="Arroz cru", kind="compra", unit="kg")
+    assert get(b["id"])["category"] == "Bebidas"
+    # item novo vai para o fim
+    assert get(c["id"])["sort_order"] > get(a["id"])["sort_order"]
+    r = client.put("/api/items/order", json={"groups": [
+        {"category": "Grãos", "ids": [c["id"]]},
+        {"category": "Bebidas", "ids": [b["id"], a["id"]]},
+    ]})
+    assert r.status_code == 200
+    names = [i["name"] for i in client.get("/api/items?kind=compra").json()]
+    assert names.index("Arroz cru") < names.index("Água") < names.index("Suco")
+    assert get(a["id"])["category"] == "Bebidas" and get(c["id"])["category"] == "Grãos"
+    # salvar o item sem mandar a categoria não apaga a categoria
+    client.put(f"/api/items/{a['id']}", json={"name": "Suco", "kind": "compra", "unit": "un"})
+    assert get(a["id"])["category"] == "Bebidas"
+    # mandar vazia tira
+    client.put(f"/api/items/{a['id']}", json={"name": "Suco", "kind": "compra", "unit": "un", "category": ""})
+    assert get(a["id"])["category"] is None

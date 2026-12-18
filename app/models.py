@@ -45,6 +45,8 @@ class Item(Base):
     selling_price = Column(Float, nullable=True)                  # venda
     notes = Column(Text, nullable=True)
     active = Column(Boolean, nullable=False, default=True)
+    category = Column(String(60), nullable=True)                  # agrupa a lista (ex.: Massas, Bebidas)
+    sort_order = Column(Integer, nullable=False, default=0)       # ordem na lista (arrastar com o mouse)
 
     recipe = relationship(
         "RecipeLine",

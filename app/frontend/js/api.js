@@ -20,6 +20,7 @@ const api = {
     createItem:   (d)      => request('POST', '/items', d),
     updateItem:   (id, d)  => request('PUT', `/items/${id}`, d),
     deleteItem:   (id)     => request('DELETE', `/items/${id}`),
+    reorderItems: (groups) => request('PUT', '/items/order', { groups }),
     itemCost:     (id)     => request('GET', `/items/${id}/cost`),
     purchase:     (d)      => request('POST', '/stock/purchase', d),
     adjust:       (d)      => request('POST', '/stock/adjust', d),

@@ -32,7 +32,18 @@ class ItemIn(BaseModel):
     selling_price: Optional[float] = Field(None, ge=0)
     notes: Optional[str] = None
     active: bool = True
+    category: Optional[str] = Field(None, max_length=60)   # só é alterada se for enviada
     recipe: List[RecipeLineIn] = []
+
+
+class OrderGroupIn(BaseModel):
+    category: Optional[str] = Field(None, max_length=60)
+    ids: List[int]
+
+
+class OrderIn(BaseModel):
+    """Nova ordem da lista: grupos (categorias) na ordem da tela, cada um com seus itens."""
+    groups: List[OrderGroupIn]
 
 
 class PurchaseIn(BaseModel):

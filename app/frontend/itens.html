@@ -25,9 +25,8 @@
 
   <div class="card shadow-sm">
     <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table class="table table-hover mb-0" id="list">
         <thead class="table-dark" id="thead"></thead>
-        <tbody id="tbody"></tbody>
       </table>
     </div>
   </div>
@@ -64,6 +63,13 @@
                   <option value="un">un / porção</option>
                 </select>
               </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Categoria</label>
+              <input class="form-control" id="f-cat" list="cat-list" maxlength="60" placeholder="ex.: Massas, Bebidas, Embalagens" autocomplete="off">
+              <datalist id="cat-list"></datalist>
+              <div class="help">Agrupa a lista. Escolha uma que já existe ou digite uma nova.</div>
             </div>
 
             <div class="row g-2 mb-2 show-compra">
@@ -187,6 +193,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline-danger me-auto d-none" id="btn-del" onclick="removeItem()"><i class="bi bi-trash"></i> Excluir</button>
+        <button class="btn btn-outline-secondary d-none" id="btn-dup" onclick="duplicateForm()" title="Cria um item novo igual a este, para fazer uma variação"><i class="bi bi-copy"></i> Duplicar</button>
         <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <button class="btn btn-primary" onclick="save()"><i class="bi bi-check-lg"></i> Salvar</button>
       </div>
@@ -254,35 +261,112 @@ function render() {
       <button class="btn btn-sm btn-outline-primary" onclick="saveFee()">Salvar</button>
       <span class="help">Preço iFood = venda direta ÷ ${num(1 - fee / 100, 2)}</span></div>` : '');
   const rows = all.filter(i => i.kind === kind || (kind === 'venda' && i.direct_sale));
+  if (rows.length > 1) $('tab-help').insertAdjacentHTML('beforeend',
+    ' <span class="text-body"><i class="bi bi-grip-vertical"></i> Arraste os itens com o mouse para mudar a ordem ou levar para outra categoria.</span>');
   const heads = {
     compra: ['Nome', 'Estoque', 'Custo médio', 'Embalagem', 'Cobertura', ''],
     producao: ['Nome', 'Estoque', 'Rende/receita', 'Custo da receita', 'Custo por kg', 'Cobertura / lote mín.', ''],
     venda: ['Prato', 'Custo pela ficha', 'Lucro', 'Venda direta', 'iFood', 'CMV', ''],
   }[kind];
   $('thead').innerHTML = '<tr>' + heads.map((h, i) => `<th class="${i > 0 && i < heads.length - 1 ? 'num' : ''}">${h}</th>`).join('') + '</tr>';
-  if (!rows.length) { $('tbody').innerHTML = `<tr><td colspan="${heads.length}" class="text-center text-muted py-4">Nenhum item cadastrado</td></tr>`; return; }
-  $('tbody').innerHTML = rows.map(i => {
-    const name = `<td class="fw-semibold">${esc(i.name)} ${statusBadge(i)} ${i.active ? '' : '<span class="badge bg-secondary">inativo</span>'}</td>`;
+  $('list').querySelectorAll('tbody').forEach(tb => tb.remove());
+  if (!rows.length) { $('list').insertAdjacentHTML('beforeend', `<tbody><tr><td colspan="${heads.length}" class="text-center text-muted py-4">Nenhum item cadastrado</td></tr></tbody>`); return; }
+  // grupos na ordem da lista (a ordem vem do servidor: arrastada, depois nome)
+  const groups = [];
+  for (const i of rows) {
+    const cat = i.category || '';
+    let g = groups.find(g => g.cat === cat);
+    if (!g) groups.push(g = { cat, items: [] });
+    g.items.push(i);
+  }
+  const withHeads = groups.some(g => g.cat);
+  $('list').insertAdjacentHTML('beforeend', groups.map(g => `<tbody data-cat="${esc(g.cat)}">
+    ${withHeads ? `<tr class="cat-row" draggable="true"><td colspan="${heads.length}">
+      <i class="bi bi-grip-vertical text-muted drag-handle" title="Arraste para mudar a ordem das categorias"></i>
+      <span class="fw-bold">${g.cat ? esc(g.cat) : '<span class="text-muted">Sem categoria</span>'}</span>
+      <span class="help">· ${g.items.length} ${g.items.length === 1 ? 'item' : 'itens'}</span>
+      ${g.cat ? `<button class="btn btn-sm btn-link py-0" title="Renomear categoria" onclick="renameCat(this)"><i class="bi bi-pencil"></i></button>` : ''}</td></tr>` : ''}
+    ${g.items.map(rowHtml).join('')}</tbody>`).join(''));
+}
+
+function rowHtml(i) {
+    const name = `<td class="fw-semibold"><i class="bi bi-grip-vertical text-muted drag-handle" title="Arraste para mudar a ordem"></i> ${esc(i.name)} ${statusBadge(i)} ${i.active ? '' : '<span class="badge bg-secondary">inativo</span>'}</td>`;
     const actions = `<td class="text-end text-nowrap">
         ${i.kind !== 'compra' ? `<button class="btn btn-sm btn-outline-info" title="Custo detalhado" onclick="viewCost(${i.id})"><i class="bi bi-calculator"></i></button>` : ''}
+        <button class="btn btn-sm btn-outline-secondary" title="Duplicar (criar uma variação)" onclick="duplicateItem(${i.id})"><i class="bi bi-copy"></i></button>
         <button class="btn btn-sm btn-outline-primary" title="Editar" onclick="openEdit(${i.id})"><i class="bi bi-pencil"></i></button></td>`;
     const stock = `<td class="num ${i.stock < -1e-6 ? 'text-danger fw-bold' : ''}">${qty(i.stock, i.unit)}</td>`;
-    if (kind === 'compra') return `<tr>${name}${stock}
+    const tr = `<tr draggable="true" data-id="${i.id}">`;
+    if (kind === 'compra') return `${tr}${name}${stock}
         <td class="num">${i.avg_cost ? unitPrice(i.avg_cost, i.unit) : '<span class="text-warning">sem custo</span>'}
           ${i.loss_percent ? `<div class="help">perda ${pct(i.loss_percent)}${i.avg_cost ? ` → custo ${unitPrice(i.avg_cost / (1 - i.loss_percent / 100), i.unit)}` : ''}</div>` : ''}</td>
         <td class="num">${i.pack_size ? qtyF(i.pack_size, i.unit) + ' ' + esc(i.pack_label || '') : '—'}</td>
         <td class="num">${num(i.coverage_days)} dias</td>${actions}</tr>`;
-    if (kind === 'producao') return `<tr>${name}${stock}
+    if (kind === 'producao') return `${tr}${name}${stock}
         <td class="num">${i.yield_quantity ? qty(i.yield_quantity, i.unit) : '<span class="text-warning">definir</span>'}</td>
         <td class="num">${i.recipe_cost != null ? brl(i.recipe_cost) : '—'}${i.recipe_cost != null && i.yield_quantity ? `<div class="help">rende ${qty(i.yield_quantity, i.unit)}</div>` : ''}</td>
         <td class="num">${perKg(i, i.unit_cost)}${i.avg_cost ? `<div class="help" title="Média das produções registradas">real: ${perKg(i, i.avg_cost)}</div>` : ''}</td>
         <td class="num">${num(i.coverage_days)} dias${i.min_batch ? ' / ' + qty(i.min_batch, i.unit) : ''}</td>${actions}</tr>`;
-    return `<tr>${name}
+    return `${tr}${name}
         <td class="num">${brl(i.sale_cost ?? i.unit_cost)}${i.direct_sale ? `<div class="help">custo de 1 ${esc(i.unit)}</div>` : ''}</td>
         <td class="num ${i.markup_percent != null && i.markup_percent < 100 ? 'text-danger fw-bold' : ''}">${pct(i.markup_percent)}</td>
         <td class="num">${brl(i.selling_price)}</td><td class="num">${brl(i.ifood_price)}</td>
         <td class="num ${i.cmv_percent > 40 ? 'text-danger fw-bold' : ''}">${pct(i.cmv_percent)}</td>${actions}</tr>`;
-  }).join('');
+}
+
+// ── arrastar com o mouse: item (muda ordem/categoria) ou categoria inteira ──
+let drag = null, drop = null;
+const clearMarks = () => document.querySelectorAll('#list .drop-before, #list .drop-after')
+  .forEach(e => e.classList.remove('drop-before', 'drop-after'));
+$('list').addEventListener('dragstart', e => {
+  const tr = e.target.closest && e.target.closest('tr[draggable="true"]');
+  if (!tr) return;
+  drag = tr.dataset.id ? { el: tr, group: false } : { el: tr.parentElement, group: true };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', tr.dataset.id || 'cat');
+  setTimeout(() => drag && drag.el.classList.add('dragging'), 0);
+});
+$('list').addEventListener('dragover', e => {
+  if (!drag) return;
+  const tr = e.target.closest('tr'), tb = tr && tr.closest('tbody[data-cat]');
+  if (!tb) return;
+  e.preventDefault();
+  clearMarks(); drop = null;
+  if (drag.group) {
+    if (tb === drag.el) return;
+    const r = tb.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+    tb.classList.add(after ? 'drop-after' : 'drop-before'); drop = { el: tb, after };
+  } else {
+    if (tr === drag.el) return;
+    // em cima do título da categoria: entra como primeiro item dela
+    const after = tr.classList.contains('cat-row') || e.clientY > tr.getBoundingClientRect().top + tr.offsetHeight / 2;
+    tr.classList.add(after ? 'drop-after' : 'drop-before'); drop = { el: tr, after };
+  }
+});
+$('list').addEventListener('drop', async e => {
+  e.preventDefault();
+  if (!drag || !drop) return;
+  const { el } = drag, target = drop;
+  clearMarks(); drag = drop = null; el.classList.remove('dragging');
+  target.el[target.after ? 'after' : 'before'](el);
+  await saveOrder();
+});
+$('list').addEventListener('dragend', () => { if (drag) drag.el.classList.remove('dragging'); drag = drop = null; clearMarks(); });
+
+async function saveOrder() {
+  const groups = [...$('list').querySelectorAll('tbody[data-cat]')].map(tb => ({
+    category: tb.dataset.cat || null,
+    ids: [...tb.querySelectorAll('tr[data-id]')].map(tr => +tr.dataset.id),
+  }));
+  await safe(async () => { await api.reorderItems(groups); await load(); });
+}
+async function renameCat(btn) {
+  const tb = btn.closest('tbody'), old = tb.dataset.cat;
+  const v = prompt(`Novo nome para a categoria "${old}" (deixe vazio para tirar a categoria desses itens):`, old);
+  if (v == null || v.trim() === old) return;
+  tb.dataset.cat = v.trim();
+  await saveOrder();
+  toast(v.trim() ? `Categoria renomeada para "${v.trim()}"` : 'Categoria removida');
 }
 
 // ── formulário ──
@@ -295,6 +379,8 @@ function toggleKind() {
   document.querySelectorAll('.show-venda').forEach(e => e.classList.toggle('d-none', !sells));
   document.querySelectorAll('.show-stock').forEach(e => e.classList.toggle('d-none', k === 'venda'));
   document.querySelectorAll('.show-recipe').forEach(e => e.classList.toggle('d-none', k === 'compra'));
+  const cats = [...new Set(all.filter(i => i.kind === k && i.category).map(i => i.category))].sort((a, b) => a.localeCompare(b));
+  $('cat-list').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
   $('recipe-help').textContent = k === 'producao'
     ? 'Quantidades de UMA receita/lote. O custo unit. já inclui a perda do cadastro de cada item (casca, descongelamento...); a quantidade não muda. Escolha g ou kg (mL ou L) em cada linha.'
     : 'Quantidades para montar 1 prato (ex.: 1 porção de arroz, 300 g de macarrão, 1 embalagem). Também dá para usar outro prato já cadastrado: o custo dele entra inteiro, com a embalagem que estiver na ficha dele. O custo unit. já inclui a perda do cadastro de cada item. Escolha g ou kg (mL ou L) em cada linha.';
@@ -407,14 +493,14 @@ const dec = (v, d) => v.toFixed(d).replace('.', ',');
 function openCreate() {
   editing = null; lines = []; costDirty = false; basisTouched = false;
   $('mTitle').textContent = 'Novo item';
-  ['f-name', 'f-cost', 'f-pack', 'f-packlabel', 'f-yield', 'f-price', 'f-notes', 'f-portion', 'f-markup'].forEach(id => setField(id, ''));
+  ['f-name', 'f-cost', 'f-pack', 'f-packlabel', 'f-yield', 'f-price', 'f-notes', 'f-portion', 'f-markup', 'f-cat'].forEach(id => setField(id, ''));
   priceDriver = 'price';
   $('f-portionunit').value = 'g'; $('f-yieldunit').innerHTML = '';
   setField('f-batch', 0); setField('f-cov', 6); setField('f-min', 0); setField('f-loss', '');
   $('f-kind').value = kind; $('f-unit').value = kind === 'producao' ? 'un' : 'kg';
   $('f-packunit').innerHTML = ''; $('f-costbasis').innerHTML = '';
   $('f-active').checked = true; $('f-direct').checked = false;
-  $('btn-del').classList.add('d-none');
+  $('btn-del').classList.add('d-none'); $('btn-dup').classList.add('d-none');
   toggleKind(); renderBanner(); mItem().show();
 }
 
@@ -435,19 +521,35 @@ function openEdit(id) {
   setField('f-batch', i.min_batch); setField('f-cov', i.coverage_days);
   setField('f-min', i.min_stock); setField('f-price', i.selling_price ? dec(i.selling_price, 2) : ''); setField('f-notes', i.notes);
   priceDriver = 'price'; setField('f-markup', '');
-  setField('f-loss', i.loss_percent || '');
+  setField('f-loss', i.loss_percent || ''); setField('f-cat', i.category);
   $('f-active').checked = i.active; $('f-direct').checked = !!i.direct_sale;
   // reabre na unidade em que foi digitada (1500 g continua 1500 g)
   lines = i.recipe.map(r => ({ component_id: r.component_id, quantity: r.display_quantity, unit: r.display_unit }));
-  $('btn-del').classList.remove('d-none');
+  $('btn-del').classList.remove('d-none'); $('btn-dup').classList.remove('d-none');
   toggleKind(); renderBanner(); mItem().show();
+}
+
+// ── duplicar: o formulário vira um item novo com tudo igual (ficha, preço, categoria) ──
+function duplicateItem(id) { openEdit(id); duplicateForm(); }
+function duplicateForm() {
+  const base = $('f-name').value.trim(), from = editing ? editing.name : base;
+  const taken = n => all.some(i => i.name.toLowerCase() === n.toLowerCase());
+  let name = `${base} (cópia)`, n = 2;
+  while (taken(name)) name = `${base} (cópia ${n++})`;
+  editing = null; costDirty = true;
+  $('f-name').value = name;
+  $('mTitle').textContent = 'Duplicar: ' + from;
+  $('btn-del').classList.add('d-none'); $('btn-dup').classList.add('d-none');
+  renderLines();
+  setTimeout(() => { $('f-name').focus(); $('f-name').select(); }, 350);
+  toast('Cópia pronta: troque o nome e o que for diferente, e salve. O estoque não é copiado.');
 }
 
 // ── abrir um componente da ficha (ou cadastrar um novo) e voltar para a ficha ──
 // O formulário de quem chamou fica guardado numa pilha; salvar, cancelar ou excluir volta para ele.
 const formStack = [];
 const FORM_VALUES = ['f-name', 'f-kind', 'f-unit', 'f-pack', 'f-packlabel', 'f-cost', 'f-portion', 'f-portionunit', 'f-yield',
-  'f-batch', 'f-loss', 'f-cov', 'f-min', 'f-markup', 'f-price', 'f-notes'];
+  'f-batch', 'f-loss', 'f-cov', 'f-min', 'f-markup', 'f-price', 'f-notes', 'f-cat'];
 const FORM_SELECTS = ['f-packunit', 'f-costbasis', 'f-yieldunit'];
 function pushForm(target) {
   const vals = {}, opts = {};
@@ -489,7 +591,7 @@ function goBack(newId) {
     if (idx >= 0) lines[idx] = line; else lines.push(line);
   }
   $('mTitle').textContent = st.title;
-  $('btn-del').classList.toggle('d-none', !editing);
+  $('btn-del').classList.toggle('d-none', !editing); $('btn-dup').classList.toggle('d-none', !editing);
   toggleKind(); renderBanner();
   setTimeout(() => { document.querySelector('#mItem .modal-body').scrollTop = st.scroll; }, 0);
   if (created) toast(`${created.name} entrou na ficha. Informe a quantidade.`);
@@ -632,6 +734,7 @@ async function save() {
     pack_size: packSizeInStockUnit(), pack_label: $('f-packlabel').value.trim() || null,
     selling_price: k === 'venda' || $('f-direct').checked ? parseNum($('f-price').value) : null, notes: $('f-notes').value.trim() || null,
     active: $('f-active').checked,
+    category: $('f-cat').value.trim() || null,
     recipe: k === 'compra' ? [] : lines.filter(l => l.component_id && l.quantity > 0)
       .map(l => ({ component_id: l.component_id, quantity: l.quantity, unit: l.unit })),
     loss_percent: parseNum($('f-loss').value) || 0,

@@ -2,6 +2,13 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.12.0 — 18/12/2026
+- Duplicar: novo botão em cada item da lista (e "Duplicar" dentro do cadastro) para criar uma variação. A cópia vem com a ficha técnica, o preço, a categoria e o resto do cadastro iguais; é só trocar o nome e o que for diferente e salvar. O estoque não é copiado.
+- Categorias: campo "Categoria" no cadastro (ex.: Massas, Pratos, Bebidas, Embalagens). A lista de cada aba aparece separada por categoria.
+- Arrastar com o mouse: segure um item pela alça (⠿) e solte onde quiser para mudar a ordem. Soltar em outra categoria muda a categoria do item. Também dá para arrastar uma categoria inteira pelo título dela, e renomear a categoria pelo lápis ao lado do nome.
+- O fechamento de vendas mostra os pratos na mesma ordem da lista.
+- Corrigido: depois de uma atualização, o navegador podia continuar usando arquivos antigos da tela guardados em cache. Agora ele sempre confere se há versão nova.
+
 ## 2.11.0 — 18/12/2026
 - Ficha técnica: cada componente tem um lápis para abrir o cadastro dele ali mesmo (ex.: abrir o Molho de Tomate de dentro do prato). Ao salvar ou cancelar, você volta para a ficha de onde saiu, do jeito que estava, mesmo sem ter salvo ainda.
 - Botões "Novo insumo" e "Novo produzido" embaixo da ficha: cadastre o que falta sem sair do prato. Ao salvar, o item novo já entra na ficha; é só informar a quantidade.

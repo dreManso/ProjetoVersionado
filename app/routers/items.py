@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, object_session
 
 from ..database import get_db
 from ..models import Item, Movement, Production, RecipeLine
-from ..schemas import ItemIn
+from ..schemas import ItemIn, OrderIn
 from ..services import (cost_breakdown, creates_cycle, from_stock_units, get_setting, ifood_price,
                         item_units, markup_percent, recipe_total, sale_cost, to_stock_units,
                         unit_change_factor, unit_cost)
@@ -64,6 +64,8 @@ def serialize(item: Item, memo=None, fee=None) -> dict:
         "direct_sale": item.kind != "venda" and bool(item.selling_price),
         "notes": item.notes,
         "active": item.active,
+        "category": item.category,
+        "sort_order": item.sort_order or 0,
         "recipe": [
             {
                 "component_id": l.component_id,
@@ -192,6 +194,8 @@ def _apply(db: Session, item: Item, data: ItemIn):
     item.selling_price = data.selling_price or None
     item.notes = data.notes
     item.active = data.active
+    if "category" in data.model_fields_set:
+        item.category = (data.category or "").strip() or None
     if data.avg_cost is not None:
         item.avg_cost = data.avg_cost
     item.recipe = [
@@ -214,13 +218,30 @@ def list_items(kind: Optional[str] = None, db: Session = Depends(get_db)):
     if kind:
         q = q.filter(Item.kind == kind)
     memo, fee = {}, get_setting(db, "ifood_fee_percent")
-    return [serialize(i, memo, fee) for i in q.order_by(Item.name).all()]
+    return [serialize(i, memo, fee) for i in q.order_by(Item.sort_order, Item.name).all()]
+
+
+@router.put("/order")
+def reorder_items(data: OrderIn, db: Session = Depends(get_db)):
+    """Grava a ordem arrastada na lista e a categoria de cada item (soltar noutra categoria muda a dele)."""
+    pos = 0
+    for g in data.groups:
+        cat = (g.category or "").strip() or None
+        for id in g.ids:
+            item = _get(db, id)
+            item.category, item.sort_order = cat, pos
+            pos += 1
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("", status_code=201)
 def create_item(data: ItemIn, db: Session = Depends(get_db)):
     item = Item(stock=0.0, avg_cost=0.0)
     _apply(db, item, data)
+    # item novo vai para o fim da lista
+    last = db.query(Item.sort_order).order_by(Item.sort_order.desc()).first()
+    item.sort_order = (last[0] + 1) if last else 0
     db.add(item)
     _commit(db)
     db.refresh(item)

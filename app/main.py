@@ -28,6 +28,16 @@ app.include_router(reports.router, prefix="/api/reports", tags=["Relatórios"])
 app.include_router(settings.router, prefix="/api/settings", tags=["Configurações"])
 
 
+@app.middleware("http")
+async def no_stale_frontend(request, call_next):
+    """Telas, scripts e estilos: o navegador sempre confere se mudaram (ETag), para que uma
+    atualização do app não fique misturando arquivo novo com arquivo velho guardado em cache."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api") and not request.url.path.startswith("/vendor"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/api/version", tags=["Sistema"])
 def version():
     return {"version": __version__, "lan_url": lan_url()}

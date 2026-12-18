@@ -29,6 +29,8 @@ def init_db():
         ("items", "loss_percent", "FLOAT NOT NULL DEFAULT 0"),   # 2.5.0: perda no preparo
         ("recipe_lines", "loss_percent", "FLOAT"),
         ("sales", "channel", "VARCHAR(10) NOT NULL DEFAULT 'direta'"),   # 2.6.0: venda direta ou iFood
+        ("items", "category", "VARCHAR(60)"),                     # 2.12.0: categorias na lista
+        ("items", "sort_order", "INTEGER NOT NULL DEFAULT 0"),    # 2.12.0: ordem arrastável
     ]
     with engine.begin() as conn:
         for table, column, sqltype in new_columns:
