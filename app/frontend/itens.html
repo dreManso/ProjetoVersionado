@@ -40,6 +40,7 @@
       <div class="modal-header"><h5 class="modal-title" id="mTitle">Novo item</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
+        <div class="alert alert-info py-2 d-none" id="back-banner"></div>
         <div class="row g-4">
           <div class="col-lg-5">
             <div class="mb-3">
@@ -175,7 +176,11 @@
               <thead><tr><th>Componente</th><th class="num">Quantidade</th><th></th><th class="num" title="Custo do item já com a perda do cadastro">Custo unit.</th><th class="num">Custo</th><th></th></tr></thead>
               <tbody id="recipe-body"></tbody>
             </table>
-            <button class="btn btn-sm btn-outline-primary" onclick="addLine()"><i class="bi bi-plus"></i> Adicionar componente</button>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-outline-primary" onclick="addLine()"><i class="bi bi-plus"></i> Adicionar componente</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="newComponent('compra')" title="Cadastra um insumo novo e volta para esta ficha"><i class="bi bi-plus-circle"></i> Novo insumo</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="newComponent('producao')" title="Cadastra um item produzido novo e volta para esta ficha"><i class="bi bi-plus-circle"></i> Novo produzido</button>
+            </div>
             <div class="card bg-light mt-3"><div class="card-body py-2" id="preview"></div></div>
           </div>
         </div>
@@ -410,7 +415,7 @@ function openCreate() {
   $('f-packunit').innerHTML = ''; $('f-costbasis').innerHTML = '';
   $('f-active').checked = true; $('f-direct').checked = false;
   $('btn-del').classList.add('d-none');
-  toggleKind(); mItem().show();
+  toggleKind(); renderBanner(); mItem().show();
 }
 
 function openEdit(id) {
@@ -435,8 +440,65 @@ function openEdit(id) {
   // reabre na unidade em que foi digitada (1500 g continua 1500 g)
   lines = i.recipe.map(r => ({ component_id: r.component_id, quantity: r.display_quantity, unit: r.display_unit }));
   $('btn-del').classList.remove('d-none');
-  toggleKind(); mItem().show();
+  toggleKind(); renderBanner(); mItem().show();
 }
+
+// ── abrir um componente da ficha (ou cadastrar um novo) e voltar para a ficha ──
+// O formulário de quem chamou fica guardado numa pilha; salvar, cancelar ou excluir volta para ele.
+const formStack = [];
+const FORM_VALUES = ['f-name', 'f-kind', 'f-unit', 'f-pack', 'f-packlabel', 'f-cost', 'f-portion', 'f-portionunit', 'f-yield',
+  'f-batch', 'f-loss', 'f-cov', 'f-min', 'f-markup', 'f-price', 'f-notes'];
+const FORM_SELECTS = ['f-packunit', 'f-costbasis', 'f-yieldunit'];
+function pushForm(target) {
+  const vals = {}, opts = {};
+  FORM_VALUES.forEach(id => vals[id] = $(id).value);
+  FORM_SELECTS.forEach(id => { opts[id] = $(id).innerHTML; vals[id] = $(id).value; });
+  formStack.push({ vals, opts, active: $('f-active').checked, direct: $('f-direct').checked,
+    editingId: editing && editing.id, lines: lines.map(l => ({ ...l })), costDirty, basisTouched, priceDriver,
+    title: $('mTitle').textContent, scroll: document.querySelector('#mItem .modal-body').scrollTop, target });
+  document.querySelector('#mItem .modal-body').scrollTop = 0;
+}
+function openComponent(id) { pushForm(null); openEdit(id); }
+function newComponent(k) {
+  // se houver uma linha vazia, o item novo entra nela; senão, numa linha nova
+  pushForm({ line: lines.findIndex(l => !l.component_id) });
+  const keep = kind; kind = k; openCreate(); kind = keep;
+}
+function renderBanner() {
+  const b = $('back-banner');
+  if (!formStack.length) { b.classList.add('d-none'); return; }
+  const parent = formStack[formStack.length - 1];
+  b.innerHTML = `<i class="bi bi-arrow-return-left"></i> Ao salvar ou cancelar, você volta para a ficha de <strong>${esc(parent.vals['f-name'] || 'item novo')}</strong>, do jeito que estava.`;
+  b.classList.remove('d-none');
+}
+function goBack(newId) {
+  const st = formStack.pop();
+  editing = st.editingId ? all.find(x => x.id === st.editingId) || null : null;
+  FORM_SELECTS.forEach(id => $(id).innerHTML = st.opts[id]);
+  [...FORM_VALUES, ...FORM_SELECTS].forEach(id => $(id).value = st.vals[id]);
+  $('f-active').checked = st.active; $('f-direct').checked = st.direct;
+  costDirty = st.costDirty; basisTouched = st.basisTouched; priceDriver = st.priceDriver;
+  pendingYieldUnit = st.vals['f-yieldunit'] || null;
+  // componente excluído sai da ficha
+  lines = st.lines.filter(l => !l.component_id || all.some(i => i.id === l.component_id));
+  const created = newId && st.target ? all.find(i => i.id === newId) : null;
+  if (created) {
+    const i = st.target.line;
+    const idx = i >= 0 && i < lines.length && !lines[i].component_id ? i : -1;
+    const line = { component_id: created.id, quantity: idx >= 0 ? lines[idx].quantity : null, unit: created.unit };
+    if (idx >= 0) lines[idx] = line; else lines.push(line);
+  }
+  $('mTitle').textContent = st.title;
+  $('btn-del').classList.toggle('d-none', !editing);
+  toggleKind(); renderBanner();
+  setTimeout(() => { document.querySelector('#mItem .modal-body').scrollTop = st.scroll; }, 0);
+  if (created) toast(`${created.name} entrou na ficha. Informe a quantidade.`);
+}
+// Cancelar / X / Esc com uma ficha guardada: volta para ela em vez de fechar
+$('mItem').addEventListener('hide.bs.modal', e => {
+  if (!formStack.length) return;
+  e.preventDefault(); goBack(null);
+});
 
 function componentOptions(selected) {
   // num prato, dá para usar outro prato pronto (ex.: porção de arroz) como componente
@@ -500,7 +562,8 @@ function renderLines() {
         <div class="help text-danger" id="lw-${idx}">${lineWarn(l, c)}</div></td>
       <td class="num text-nowrap">${lineUnitCostText(c)}</td>
       <td class="num" id="lc-${idx}">${lineCostText(l, c)}</td>
-      <td><button class="btn btn-sm btn-outline-danger py-0" onclick="lines.splice(${idx},1);renderLines()"><i class="bi bi-x"></i></button></td></tr>`;
+      <td class="text-nowrap">${c ? `<button class="btn btn-sm btn-outline-primary py-0" title="Abrir ${esc(c.name)} (depois volta para esta ficha)" onclick="openComponent(${c.id})"><i class="bi bi-pencil"></i></button>` : ''}
+        <button class="btn btn-sm btn-outline-danger py-0" title="Tirar da ficha" onclick="lines.splice(${idx},1);renderLines()"><i class="bi bi-x"></i></button></td></tr>`;
   }).join('') : '<tr><td colspan="6" class="text-muted text-center">Nenhum componente</td></tr>';
   renderPreview();
 }
@@ -582,14 +645,20 @@ async function save() {
   if (k !== 'venda' && $('f-direct').checked && !data.selling_price) return toast('Informe o preço de venda direta', 'error');
   if (lines.some(l => (l.component_id && !(l.quantity > 0)) || (!l.component_id && l.quantity))) return toast('Complete ou remova as linhas incompletas da ficha', 'error');
   await safe(async () => {
-    if (editing) await api.updateItem(editing.id, data); else await api.createItem(data);
-    toast('Salvo'); mItem().hide(); kind = k; await load();
+    const saved = editing ? await api.updateItem(editing.id, data) : await api.createItem(data);
+    toast('Salvo');
+    if (formStack.length) { await load(); return goBack(saved && saved.id); }
+    mItem().hide(); kind = k; await load();
   });
 }
 
 async function removeItem() {
   if (!confirm(`Excluir "${editing.name}"?`)) return;
-  await safe(async () => { await api.deleteItem(editing.id); toast('Excluído'); mItem().hide(); await load(); });
+  await safe(async () => {
+    await api.deleteItem(editing.id); toast('Excluído');
+    if (formStack.length) { await load(); return goBack(null); }
+    mItem().hide(); await load();
+  });
 }
 
 async function viewCost(id) {

@@ -2,6 +2,11 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.11.0 — 18/12/2026
+- Ficha técnica: cada componente tem um lápis para abrir o cadastro dele ali mesmo (ex.: abrir o Molho de Tomate de dentro do prato). Ao salvar ou cancelar, você volta para a ficha de onde saiu, do jeito que estava, mesmo sem ter salvo ainda.
+- Botões "Novo insumo" e "Novo produzido" embaixo da ficha: cadastre o que falta sem sair do prato. Ao salvar, o item novo já entra na ficha; é só informar a quantidade.
+- Dá para ir abrindo um dentro do outro (prato → molho → tomate); cada volta retorna um nível.
+
 ## 2.10.3 — 18/12/2026
 - Ficha técnica: saiu a coluna Perda. A perda vem sempre do cadastro de cada item, e a coluna "Custo unit." já mostra o custo do item com essa perda (ex.: peito de frango a R$ 17,90/kg com 15% de perda aparece como R$ 21,06/kg). O mesmo vale no detalhe de custo.
 - A perda não muda mais de uma receita para outra: para mudar, altere no cadastro do item.
