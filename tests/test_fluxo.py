@@ -55,6 +55,29 @@ def test_compra_atualiza_custo_medio():
     assert c["avg_cost"] == pytest.approx(35.0)
 
 
+def test_acerto_de_estoque_sem_compra_assume_custo_da_ficha():
+    queijo = item(name="Queijo peça", kind="compra", unit="kg", avg_cost=36.9)
+    ralado = item(name="Queijo ralado", kind="producao", unit="g", yield_quantity=1000,
+                  recipe=[{"component_id": queijo["id"], "quantity": 1}])
+    client.post("/api/stock/adjust", json={"item_id": ralado["id"], "counted_quantity": 6644})
+    assert get(ralado["id"])["avg_cost"] == pytest.approx(0.0369)
+
+
+def test_acerto_inicial_nao_puxa_o_medio_para_baixo_na_producao():
+    massa = item(name="Massa", kind="compra", unit="kg")
+    cozido = item(name="Massa cozida", kind="producao", unit="kg", yield_quantity=2,
+                  recipe=[{"component_id": massa["id"], "quantity": 1}])
+    client.post("/api/stock/purchase", json={"item_id": massa["id"], "quantity": 10, "total_price": 100})
+    client.post("/api/stock/adjust", json={"item_id": cozido["id"], "counted_quantity": 1})
+    client.post("/api/production", json={
+        "item_id": cozido["id"], "output_quantity": 2,
+        "inputs": [{"item_id": massa["id"], "quantity": 1}],
+    })
+    c = get(cozido["id"])
+    assert c["stock"] == pytest.approx(3)
+    assert c["avg_cost"] == pytest.approx(5.0)
+
+
 def test_producao_usa_rendimento_real_e_calcula_desvio():
     coxao, emb, bife, _ = montar_coxao()
     client.post("/api/stock/purchase", json={"item_id": coxao["id"], "quantity": 10, "total_price": 360})

@@ -43,7 +43,13 @@ def adjust(data: AdjustIn, db: Session = Depends(get_db)):
     item = _stock_item(db, data.item_id)
     diff = data.counted_quantity - item.stock
     if abs(diff) > 1e-9:
-        add_movement(db, item, diff, "ajuste", unit_cost=current_cost(item),
+        cost = current_cost(item)
+        if diff > 0:
+            # Sobra na contagem entra pelo custo atual (médio, ou pela ficha se ainda
+            # não houver médio): sem isso o item ficava sem custo médio, ou com o
+            # médio puxado para baixo como se a sobra tivesse custado zero.
+            update_avg_cost(item, diff, diff * cost)
+        add_movement(db, item, diff, "ajuste", unit_cost=cost,
                      notes=data.notes or "Contagem de estoque")
         db.commit()
     return {"item_id": item.id, "stock": item.stock, "difference": round(diff, 4),

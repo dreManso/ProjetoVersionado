@@ -2,6 +2,9 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.10.2 — 18/12/2026
+- Corrigido: o acerto de estoque (contagem) que encontra mais do que o sistema tinha agora dá custo a essa sobra, pelo custo médio ou, se o item ainda não tem médio, pelo custo da ficha. Antes, um item que só entrou por acerto ficava sem custo médio (aparecia "—"), e um acerto inicial seguido de produção puxava o médio para baixo, como se a sobra tivesse custado zero.
+
 ## 2.10.1 — 17/12/2026
 - Produzidos: a coluna "Custo da receita" mostra quanto custa fazer UMA receita pela ficha (ex.: R$ 35,73 para 3.000 g de molho), e a coluna "Custo por kg" mostra o custo por kg (ou L). O custo real médio das produções aparece embaixo, como "real". Porções contadas em unidades mostram o custo por kg e por porção.
 - Corrigido: trocar a unidade de um item (ex.: de porção para kg, ou de g para kg) agora converte o estoque, o custo médio, as fichas que usam o item e o histórico. Antes, só a etiqueta mudava e os números ficavam na unidade antiga (12 porções viravam "12 kg").
