@@ -2,6 +2,10 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.10.3 — 18/12/2026
+- Ficha técnica: saiu a coluna Perda. A perda vem sempre do cadastro de cada item, e a coluna "Custo unit." já mostra o custo do item com essa perda (ex.: peito de frango a R$ 17,90/kg com 15% de perda aparece como R$ 21,06/kg). O mesmo vale no detalhe de custo.
+- A perda não muda mais de uma receita para outra: para mudar, altere no cadastro do item.
+
 ## 2.10.2 — 18/12/2026
 - Corrigido: o acerto de estoque (contagem) que encontra mais do que o sistema tinha agora dá custo a essa sobra, pelo custo médio ou, se o item ainda não tem médio, pelo custo da ficha. Antes, um item que só entrou por acerto ficava sem custo médio (aparecia "—"), e um acerto inicial seguido de produção puxava o médio para baixo, como se a sobra tivesse custado zero.
 

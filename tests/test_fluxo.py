@@ -428,14 +428,15 @@ def test_perda_aumenta_so_o_custo_nao_a_quantidade():
     peito = item(name="Peito congelado", kind="compra", unit="kg", avg_cost=18.0, loss_percent=20)
     molho = item(name="Molho", kind="producao", unit="g", yield_quantity=1000, recipe=[
         {"component_id": cebola["id"], "quantity": 450, "unit": "g"},                     # usa 10% do item
-        {"component_id": peito["id"], "quantity": 400, "unit": "g", "loss_percent": 25},   # sobrescreve na receita
+        {"component_id": peito["id"], "quantity": 400, "unit": "g", "loss_percent": 25},   # ignorado: vale o cadastro
     ])
     l_ceb, l_pei = molho["recipe"]
     assert l_ceb["effective_loss"] == 10 and l_ceb["loss_percent"] is None
     assert l_ceb["cost_quantity"] == pytest.approx(0.5)             # custo de 450 g com 10% de perda = custo de 500 g
-    assert l_pei["cost_quantity"] == pytest.approx(0.4 / 0.75)
+    assert l_pei["effective_loss"] == 20 and l_pei["loss_percent"] is None
+    assert l_pei["cost_quantity"] == pytest.approx(0.4 / 0.8)
     assert (l_ceb["display_quantity"], l_ceb["display_unit"]) == (450, "g")
-    custo = 0.5 * 9.0 + (0.4 / 0.75) * 18.0
+    custo = 0.5 * 9.0 + (0.4 / 0.8) * 18.0
     assert molho["unit_cost"] == pytest.approx(custo / 1000, rel=1e-4)
     # prato com 300 g de peito: o custo considera a perda, mas a venda baixa só os 300 g
     prato = item(name="Frango grelhado", kind="venda", selling_price=30,

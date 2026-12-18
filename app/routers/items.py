@@ -195,7 +195,7 @@ def _apply(db: Session, item: Item, data: ItemIn):
     if data.avg_cost is not None:
         item.avg_cost = data.avg_cost
     item.recipe = [
-        RecipeLine(component_id=l.component_id, quantity=q, unit=l.unit, loss_percent=l.loss_percent, position=i)
+        RecipeLine(component_id=l.component_id, quantity=q, unit=l.unit, loss_percent=None, position=i)
         for i, (l, q) in enumerate(zip(data.recipe, quantities))
     ]
 

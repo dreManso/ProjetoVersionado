@@ -71,8 +71,9 @@ class RecipeLine(Base):
 
     @property
     def effective_loss(self) -> float:
-        v = self.loss_percent if self.loss_percent is not None else (self.component.loss_percent or 0.0)
-        return min(max(v or 0.0, 0.0), 95.0)
+        # 2.10.3: a perda vem sempre do cadastro do item (a coluna da ficha saiu);
+        # o loss_percent da linha fica só por compatibilidade com bancos antigos.
+        return min(max(self.component.loss_percent or 0.0, 0.0), 95.0)
 
     @property
     def cost_quantity(self) -> float:
