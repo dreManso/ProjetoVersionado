@@ -5,10 +5,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
 from ..database import get_db
-from ..models import Item, Movement, RecipeLine
+from ..models import Item, Movement, Production, RecipeLine
 from ..schemas import ItemIn
 from ..services import (cost_breakdown, creates_cycle, from_stock_units, get_setting, ifood_price,
-                        item_units, markup_percent, sale_cost, to_stock_units, unit_cost)
+                        item_units, markup_percent, recipe_total, sale_cost, to_stock_units,
+                        unit_change_factor, unit_cost)
 
 router = APIRouter()
 
@@ -36,7 +37,8 @@ def display_yield(item: Item) -> dict:
 
 
 def serialize(item: Item, memo=None, fee=None) -> dict:
-    cost, issues = unit_cost(item, {} if memo is None else memo)
+    memo = {} if memo is None else memo
+    cost, issues = unit_cost(item, memo)
     sold = item.kind == "venda" or bool(item.selling_price)
     if fee is None and sold:
         fee = get_setting(object_session(item), "ifood_fee_percent")
@@ -76,6 +78,8 @@ def serialize(item: Item, memo=None, fee=None) -> dict:
             for l in item.recipe
         ],
         "unit_cost": None if cost is None else round(cost, 6),
+        # produzido: custo de UMA receita/lote pela ficha
+        "recipe_cost": round(recipe_total(item, memo), 4) if item.kind == "producao" and item.recipe else None,
         "cost_issues": issues,
         "cmv_percent": None,
         "markup_percent": None,
@@ -96,6 +100,41 @@ def _get(db: Session, id: int) -> Item:
     if not item:
         raise HTTPException(404, "Item não encontrado")
     return item
+
+
+def _change_unit(db: Session, item: Item, data: ItemIn):
+    """Trocar a unidade converte o que já existe: estoque, custo médio, fichas que usam o
+    item, histórico e produções (12 porções de 300 g → 3,6 kg). Sem isso, a etiqueta
+    mudava e os números ficavam na unidade antiga."""
+    new_unit = data.unit
+    old = item.unit
+    if not item.id or not old or old == new_unit or data.kind == "venda":
+        return
+    parents = db.query(RecipeLine).filter_by(component_id=item.id).all()
+    movements = db.query(Movement).filter_by(item_id=item.id).all()
+    prods = db.query(Production).filter_by(item_id=item.id).all()
+    f = unit_change_factor(old, new_unit, item.portion_size, item.portion_unit,
+                           data.portion_size, data.portion_unit)
+    if f is None:
+        if abs(item.stock or 0) > 1e-9 or item.avg_cost or parents or movements or prods:
+            hint = (" Antes, volte para un, preencha o peso de cada porção e salve; depois troque a unidade."
+                    if old == "un" else " Para contar em un, preencha o peso de cada porção.")
+            raise HTTPException(400, f"'{item.name}' já tem estoque, custo, histórico ou fichas em {old}: "
+                                     f"não dá para converter para {new_unit}.{hint}")
+        return
+    item.stock = round((item.stock or 0.0) * f, 6) + 0.0
+    if item.avg_cost:
+        item.avg_cost /= f
+    for line in parents:
+        line.quantity *= f
+    for mv in movements:
+        mv.quantity *= f
+        if mv.unit_cost:
+            mv.unit_cost /= f
+    for p in prods:
+        p.output_quantity *= f
+        if p.expected_output:
+            p.expected_output *= f
 
 
 def _apply(db: Session, item: Item, data: ItemIn):
@@ -125,6 +164,7 @@ def _apply(db: Session, item: Item, data: ItemIn):
         except ValueError:
             raise HTTPException(400, f"'{comp.name}' é controlado em {comp.unit}: use uma unidade compatível")
 
+    _change_unit(db, item, data)
     item.name = data.name.strip()
     item.kind = data.kind
     item.unit = "un" if data.kind == "venda" else data.unit

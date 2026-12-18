@@ -202,6 +202,64 @@ def test_prato_dentro_de_prato_regras():
     assert molho
 
 
+def test_produzido_mostra_custo_da_receita_e_custo_por_unidade():
+    tomate = item(name="Tomate", kind="compra", unit="kg", avg_cost=10)
+    molho = item(name="Molho", kind="producao", unit="g", yield_quantity=3000,
+                 recipe=[{"component_id": tomate["id"], "quantity": 1.5}])
+    m = get(molho["id"])
+    assert m["recipe_cost"] == pytest.approx(15.0)       # uma receita
+    assert m["unit_cost"] == pytest.approx(0.005)        # R$ 5,00/kg
+    assert get(tomate["id"])["recipe_cost"] is None
+
+
+def _espaguete_em_porcoes():
+    massa = item(name="Massa crua", kind="compra", unit="kg", avg_cost=10)
+    porcao = item(name="Espaguete porção", kind="producao", unit="un", yield_quantity=10,
+                  portion_size=300, portion_unit="g",
+                  recipe=[{"component_id": massa["id"], "quantity": 1.5}])
+    client.post("/api/production", json={"item_id": porcao["id"], "output_quantity": 10,
+                                         "inputs": [{"item_id": massa["id"], "quantity": 1.5}]})
+    prato = item(name="Espaguete ao sugo", kind="venda", selling_price=20,
+                 recipe=[{"component_id": porcao["id"], "quantity": 1}])
+    return massa, porcao, prato
+
+
+def test_trocar_porcao_por_kg_converte_estoque_custo_e_fichas():
+    massa, porcao, prato = _espaguete_em_porcoes()
+    assert get(porcao["id"])["avg_cost"] == pytest.approx(1.5)        # R$ 1,50 por porção
+    r = client.put(f"/api/items/{porcao['id']}", json={
+        "name": "Espaguete cozido", "kind": "producao", "unit": "kg", "yield_quantity": 3,
+        "recipe": [{"component_id": massa["id"], "quantity": 1.5}]})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["stock"] == pytest.approx(3.0)            # 10 porções de 300 g
+    assert p["avg_cost"] == pytest.approx(5.0)         # R$ 5,00/kg
+    assert p["unit_cost"] == pytest.approx(5.0)
+    linha = get(prato["id"])["recipe"][0]
+    assert linha["quantity"] == pytest.approx(0.3)     # 1 porção → 0,3 kg
+    assert get(prato["id"])["unit_cost"] == pytest.approx(1.5)   # o prato não muda de custo
+
+
+def test_trocar_g_por_kg_converte():
+    molho = item(name="Molho", kind="producao", unit="g", yield_quantity=1000)
+    client.post("/api/stock/adjust", json={"item_id": molho["id"], "counted_quantity": 2500})
+    r = client.put(f"/api/items/{molho['id']}", json={"name": "Molho", "kind": "producao", "unit": "kg",
+                                                      "yield_quantity": 1})
+    assert r.status_code == 200, r.text
+    assert r.json()["stock"] == pytest.approx(2.5)
+
+
+def test_trocar_un_por_kg_sem_peso_da_porcao_com_estoque_e_bloqueado():
+    massa = item(name="Massa crua", kind="compra", unit="kg", avg_cost=10)
+    porcao = item(name="Porção", kind="producao", unit="un", yield_quantity=10,
+                  recipe=[{"component_id": massa["id"], "quantity": 1.5}])
+    client.post("/api/stock/adjust", json={"item_id": porcao["id"], "counted_quantity": 12})
+    r = client.put(f"/api/items/{porcao['id']}", json={"name": "Porção", "kind": "producao", "unit": "kg",
+                                                       "yield_quantity": 3})
+    assert r.status_code == 400
+    assert get(porcao["id"])["stock"] == 12 and get(porcao["id"])["unit"] == "un"
+
+
 def test_ficha_circular_e_prato_em_item_produzido_sao_bloqueados():
     a = item(name="A", kind="producao", unit="kg", yield_quantity=1)
     b = item(name="B", kind="producao", unit="kg", yield_quantity=1,

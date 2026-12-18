@@ -178,6 +178,35 @@ def unit_cost(item: Item, _memo=None, _stack=None):
     return result
 
 
+def recipe_total(item: Item, memo=None) -> float:
+    """Custo de UMA receita/lote pela ficha (soma dos componentes, com a perda)."""
+    memo = {} if memo is None else memo
+    total = 0.0
+    for line in item.recipe:
+        c, _ = unit_cost(line.component, memo)
+        if c is not None:
+            total += c * line.cost_quantity
+    return total
+
+
+def unit_change_factor(old_unit: str, new_unit: str, portion_size=None, portion_unit=None,
+                       new_portion_size=None, new_portion_unit=None):
+    """Quantas unidades novas há em 1 unidade antiga (1 kg → 1000 g; 1 porção de 300 g → 0,3 kg).
+    None se não der para saber (ex.: un → kg sem o peso da porção)."""
+    try:
+        return convert_unit(1.0, old_unit, new_unit)
+    except ValueError:
+        pass
+    try:
+        if old_unit == "un" and portion_size and portion_unit:
+            return convert_unit(portion_size, portion_unit, new_unit)
+        if new_unit == "un" and new_portion_size and new_portion_unit:
+            return convert_unit(1.0, old_unit, new_portion_unit) / new_portion_size
+    except ValueError:
+        pass
+    return None
+
+
 def stock_components(dish: Item, quantity: float = 1.0) -> list:
     """O que `quantity` pratos tiram do estoque: [(item, quantidade)].
     Um prato usado como componente de outro (ex.: porção de arroz montada na hora)

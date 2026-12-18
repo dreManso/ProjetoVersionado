@@ -231,6 +231,16 @@ function statusBadge(i) {
   return `<i class="bi bi-exclamation-triangle-fill text-warning" title="${esc(i.cost_issues.join('\n'))}"></i>` + direct;
 }
 
+// custo por kg (ou L); porção contada em un com peso: por kg e por porção
+function perKg(i, c) {
+  if (c == null) return '—';
+  if (i.unit === 'un' && i.portion_size && i.portion_unit) {
+    const big = ['g', 'kg'].includes(i.portion_unit) ? 'kg' : 'L';
+    return `${brl(c / convertQty(i.portion_size, i.portion_unit, big))}/${big} <span class="help">(${brl(c)}/porção)</span>`;
+  }
+  return unitPrice(c, i.unit);
+}
+
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
   $('tab-help').innerHTML = esc(HELP[kind]) + (kind === 'venda' ? `
@@ -241,7 +251,7 @@ function render() {
   const rows = all.filter(i => i.kind === kind || (kind === 'venda' && i.direct_sale));
   const heads = {
     compra: ['Nome', 'Estoque', 'Custo médio', 'Embalagem', 'Cobertura', ''],
-    producao: ['Nome', 'Estoque', 'Rende/receita', 'Custo pela ficha', 'Custo real médio', 'Cobertura / lote mín.', ''],
+    producao: ['Nome', 'Estoque', 'Rende/receita', 'Custo da receita', 'Custo por kg', 'Cobertura / lote mín.', ''],
     venda: ['Prato', 'Custo pela ficha', 'Lucro', 'Venda direta', 'iFood', 'CMV', ''],
   }[kind];
   $('thead').innerHTML = '<tr>' + heads.map((h, i) => `<th class="${i > 0 && i < heads.length - 1 ? 'num' : ''}">${h}</th>`).join('') + '</tr>';
@@ -259,8 +269,8 @@ function render() {
         <td class="num">${num(i.coverage_days)} dias</td>${actions}</tr>`;
     if (kind === 'producao') return `<tr>${name}${stock}
         <td class="num">${i.yield_quantity ? qty(i.yield_quantity, i.unit) : '<span class="text-warning">definir</span>'}</td>
-        <td class="num">${i.unit_cost != null ? unitPrice(i.unit_cost, i.unit) : '—'}</td>
-        <td class="num">${i.avg_cost ? unitPrice(i.avg_cost, i.unit) : '—'}</td>
+        <td class="num">${i.recipe_cost != null ? brl(i.recipe_cost) : '—'}${i.recipe_cost != null && i.yield_quantity ? `<div class="help">rende ${qty(i.yield_quantity, i.unit)}</div>` : ''}</td>
+        <td class="num">${perKg(i, i.unit_cost)}${i.avg_cost ? `<div class="help" title="Média das produções registradas">real: ${perKg(i, i.avg_cost)}</div>` : ''}</td>
         <td class="num">${num(i.coverage_days)} dias${i.min_batch ? ' / ' + qty(i.min_batch, i.unit) : ''}</td>${actions}</tr>`;
     return `<tr>${name}
         <td class="num">${brl(i.sale_cost ?? i.unit_cost)}${i.direct_sale ? `<div class="help">custo de 1 ${esc(i.unit)}</div>` : ''}</td>

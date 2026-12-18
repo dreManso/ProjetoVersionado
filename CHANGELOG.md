@@ -2,6 +2,11 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.10.1 — 17/12/2026
+- Produzidos: a coluna "Custo da receita" mostra quanto custa fazer UMA receita pela ficha (ex.: R$ 35,73 para 3.000 g de molho), e a coluna "Custo por kg" mostra o custo por kg (ou L). O custo real médio das produções aparece embaixo, como "real". Porções contadas em unidades mostram o custo por kg e por porção.
+- Corrigido: trocar a unidade de um item (ex.: de porção para kg, ou de g para kg) agora converte o estoque, o custo médio, as fichas que usam o item e o histórico. Antes, só a etiqueta mudava e os números ficavam na unidade antiga (12 porções viravam "12 kg").
+- Trocar de un para kg exige o peso de cada porção quando o item já tem estoque, custo, histórico ou está em fichas.
+
 ## 2.10.0 — 17/12/2026
 - Prato dentro de prato: na ficha de um prato, dá para usar outro prato já cadastrado como componente (ex.: a porção de arroz ou a porção de feijão), além dos insumos e itens produzidos.
 - O custo do prato usado entra inteiro, com tudo o que está na ficha dele, inclusive a embalagem. Se mudar o custo da porção de arroz, todos os pratos que a usam mudam junto.
