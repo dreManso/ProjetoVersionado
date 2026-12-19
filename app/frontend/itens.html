@@ -382,8 +382,8 @@ function toggleKind() {
   const cats = [...new Set(all.filter(i => i.kind === k && i.category).map(i => i.category))].sort((a, b) => a.localeCompare(b));
   $('cat-list').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
   $('recipe-help').textContent = k === 'producao'
-    ? 'Quantidades de UMA receita/lote. O custo unit. já inclui a perda do cadastro de cada item (casca, descongelamento...); a quantidade não muda. Escolha g ou kg (mL ou L) em cada linha.'
-    : 'Quantidades para montar 1 prato (ex.: 1 porção de arroz, 300 g de macarrão, 1 embalagem). Também dá para usar outro prato já cadastrado: o custo dele entra inteiro, com a embalagem que estiver na ficha dele. O custo unit. já inclui a perda do cadastro de cada item. Escolha g ou kg (mL ou L) em cada linha.';
+    ? 'Quantidades de UMA receita/lote. O custo unit. já inclui a perda do cadastro de cada item (casca, descongelamento...); a quantidade não muda. Escolha g ou kg (mL ou L) em cada linha. Arraste pela alça (⠿) para mudar a ordem das linhas.'
+    : 'Quantidades para montar 1 prato (ex.: 1 porção de arroz, 300 g de macarrão, 1 embalagem). Também dá para usar outro prato já cadastrado: o custo dele entra inteiro, com a embalagem que estiver na ficha dele. O custo unit. já inclui a perda do cadastro de cada item. Escolha g ou kg (mL ou L) em cada linha. Arraste pela alça (⠿) para mudar a ordem das linhas.';
   updateUnits();
 }
 function updateUnits() {
@@ -729,9 +729,9 @@ function renderLines() {
   $('recipe-body').innerHTML = lines.length ? lines.map((l, idx) => {
     const c = all.find(i => i.id === l.component_id);
     if (c && !itemUnits(c).includes(l.unit)) l.unit = c.unit;
-    return `<tr>
-      <td><input class="form-control form-control-sm comp-input" data-idx="${idx}" value="${esc(compLabel(c))}" placeholder="Digite para buscar…" autocomplete="off"
-        onfocus="compOpen(this, ${idx})" onclick="if(!comp)compOpen(this, ${idx})" oninput="compFilter(this.value)" onkeydown="compKey(event)" onblur="compClose()"></td>
+    return `<tr data-line="${idx}">
+      <td><div class="d-flex align-items-center gap-1"><i class="bi bi-grip-vertical text-muted drag-handle" title="Arraste para mudar a ordem" onmousedown="this.closest('tr').draggable=true"></i><input class="form-control form-control-sm comp-input" data-idx="${idx}" value="${esc(compLabel(c))}" placeholder="Digite para buscar…" autocomplete="off"
+        onfocus="compOpen(this, ${idx})" onclick="if(!comp)compOpen(this, ${idx})" oninput="compFilter(this.value)" onkeydown="compKey(event)" onblur="compClose()"></div></td>
       <td><input class="form-control form-control-sm qty-input" inputmode="decimal" value="${l.quantity ?? ''}" oninput="lines[${idx}].quantity=parseNum(this.value);updateLine(${idx})"></td>
       <td>${c ? unitSelectFor(c, l.unit, `onchange="lines[${idx}].unit=this.value;updateLine(${idx})"`) : ''}
         <div class="help text-danger" id="lw-${idx}">${lineWarn(l, c)}</div></td>
@@ -742,6 +742,46 @@ function renderLines() {
   }).join('') : '<tr><td colspan="6" class="text-muted text-center">Nenhum componente</td></tr>';
   renderPreview();
 }
+
+// ── arrastar as linhas da ficha pela alça (⠿) para mudar a ordem; a ordem é gravada ao salvar ──
+let lineDrag = null, lineDrop = null;
+const clearLineMarks = () => document.querySelectorAll('#recipe-body .drop-before, #recipe-body .drop-after')
+  .forEach(e => e.classList.remove('drop-before', 'drop-after'));
+// só a alça liga o arrastar: assim dá para selecionar texto nos campos da linha
+document.addEventListener('mouseup', () => document.querySelectorAll('#recipe-body tr[draggable="true"]').forEach(tr => { if (!lineDrag) tr.draggable = false; }));
+$('recipe-body').addEventListener('dragstart', e => {
+  const tr = e.target.closest && e.target.closest('tr[data-line]');
+  if (!tr || !tr.draggable) return;
+  compClose();
+  lineDrag = tr; lineDrop = null;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'linha ' + tr.dataset.line);
+  setTimeout(() => lineDrag && lineDrag.classList.add('dragging'), 0);
+});
+$('recipe-body').addEventListener('dragover', e => {
+  if (!lineDrag) return;
+  const tr = e.target.closest('tr[data-line]');
+  if (!tr) return;
+  e.preventDefault();
+  clearLineMarks(); lineDrop = null;
+  if (tr === lineDrag) return;
+  const after = e.clientY > tr.getBoundingClientRect().top + tr.offsetHeight / 2;
+  tr.classList.add(after ? 'drop-after' : 'drop-before'); lineDrop = { idx: +tr.dataset.line, after };
+});
+$('recipe-body').addEventListener('drop', e => {
+  e.preventDefault();
+  if (!lineDrag || !lineDrop) return;
+  const from = +lineDrag.dataset.line;
+  let to = lineDrop.idx + (lineDrop.after ? 1 : 0);
+  if (from < to) to--;
+  const [moved] = lines.splice(from, 1); lines.splice(to, 0, moved);
+  lineDrag = lineDrop = null; clearLineMarks();
+  renderLines();
+});
+$('recipe-body').addEventListener('dragend', () => {
+  if (lineDrag) { lineDrag.classList.remove('dragging'); lineDrag.draggable = false; }
+  lineDrag = lineDrop = null; clearLineMarks();
+});
 
 function renderPreview() {
   const k = $('f-kind').value;

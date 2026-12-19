@@ -556,6 +556,27 @@ def test_categoria_e_ordem_arrastada():
     assert get(a["id"])["category"] is None
 
 
+def test_ficha_guarda_a_ordem_das_linhas():
+    emb = item(name="Embalagem Marmita", kind="compra", unit="un")
+    queijo = item(name="Queijo", kind="compra", unit="kg")
+    oregano = item(name="Orégano", kind="compra", unit="kg")
+    prato = item(name="Espaguete", kind="venda", unit="un", recipe=[
+        {"component_id": emb["id"], "quantity": 1},
+        {"component_id": queijo["id"], "quantity": 0.03},
+        {"component_id": oregano["id"], "quantity": 0.001},
+    ])
+    ordem = lambda: [l["component_name"] for l in get(prato["id"])["recipe"]]
+    assert ordem() == ["Embalagem Marmita", "Queijo", "Orégano"]
+    # linhas arrastadas: o orégano sobe para o topo e a embalagem vai para o fim
+    r = client.put(f"/api/items/{prato['id']}", json={"name": "Espaguete", "kind": "venda", "unit": "un", "recipe": [
+        {"component_id": oregano["id"], "quantity": 0.001},
+        {"component_id": queijo["id"], "quantity": 0.03},
+        {"component_id": emb["id"], "quantity": 1},
+    ]})
+    assert r.status_code == 200, r.text
+    assert ordem() == ["Orégano", "Queijo", "Embalagem Marmita"]
+
+
 def test_telas_pedem_scripts_da_versao_atual():
     from app.version import __version__
     r = client.get("/itens.html")

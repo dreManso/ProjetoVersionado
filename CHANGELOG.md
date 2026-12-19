@@ -2,6 +2,9 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.14.0 — 19/12/2026
+- Ficha técnica: dá para mudar a ordem dos componentes arrastando com o mouse. Segure a linha pela alça (⠿), à esquerda do nome, e solte onde quiser. A nova ordem fica gravada quando você clica em Salvar (Cancelar desfaz). Quantidades e custos não mudam, só a ordem.
+
 ## 2.13.0 — 19/12/2026
 - Ficha técnica, escolha do componente: agora é só digitar parte do nome (ex.: "arroz" ou "arr") que a lista mostra apenas o que combina, sem acento e sem diferença de maiúscula. Setas sobem e descem, Enter escolhe e o cursor já vai para a quantidade. Esc fecha sem trocar.
 - Nova separação "Embalagem" na lista de componentes, junto de Comprado, Produzido e Prato. Entra nela todo item comprado com a categoria "Embalagens" (ou com nome começando por "Embalagem"). Ao cadastrar uma embalagem nova, coloque a categoria "Embalagens".
