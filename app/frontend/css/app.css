@@ -35,3 +35,11 @@ body { background: #f6f7f9; }
 #list .cat-row td { background: var(--bs-tertiary-bg, #f1f3f5); }
 #list tr.drop-before > td, #list tbody.drop-before > tr:first-child > td { box-shadow: inset 0 3px 0 var(--bs-primary, #0d6efd); }
 #list tr.drop-after > td, #list tbody.drop-after > tr:last-child > td { box-shadow: inset 0 -3px 0 var(--bs-primary, #0d6efd); }
+/* escolha do componente na ficha técnica (lista com busca) */
+.comp-list { position: fixed; z-index: 2000; overflow-y: auto; background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .375rem; font-size: .875rem; }
+.comp-list .comp-group { padding: .3rem .6rem .15rem; font-weight: 600; font-size: .75rem; text-transform: uppercase; color: var(--bs-secondary-color, #6c757d); background: var(--bs-tertiary-bg, #f8f9fa); position: sticky; top: 0; }
+.comp-list .comp-opt { padding: .3rem .6rem .3rem 1rem; cursor: pointer; }
+.comp-list .comp-opt.active, .comp-list .comp-opt:hover { background: var(--bs-primary, #0d6efd); color: #fff; }
+.comp-list .comp-opt.active .text-muted, .comp-list .comp-opt:hover .text-muted { color: #e9ecef !important; }
+.comp-list .comp-empty { padding: .5rem .6rem; color: var(--bs-secondary-color, #6c757d); }
+.comp-input { min-width: 200px; }

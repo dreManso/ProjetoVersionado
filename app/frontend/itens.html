@@ -602,15 +602,87 @@ $('mItem').addEventListener('hide.bs.modal', e => {
   e.preventDefault(); goBack(null);
 });
 
-function componentOptions(selected) {
+// ── escolha do componente: digite parte do nome para filtrar (ex.: "arr" → Arroz) ──
+// grupos: Comprado, Embalagem, Produzido e (num prato) Prato; dentro de cada um, ordem alfabética
+const COMP_GROUPS = [['compra', 'Comprado'], ['embalagem', 'Embalagem'], ['producao', 'Produzido'], ['venda', 'Prato']];
+// embalagem: comprado com categoria "Embalagens" (ou nome começando com "Embalagem")
+const isPackaging = i => i.kind === 'compra' && (norm(i.category || '').startsWith('embalag') || norm(i.name).startsWith('embalagem'));
+const compGroup = i => isPackaging(i) ? 'embalagem' : i.kind;
+function componentChoices() {
   // num prato, dá para usar outro prato pronto (ex.: porção de arroz) como componente
   const dish = $('f-kind').value === 'venda';
-  const opts = all.filter(i => (i.kind !== 'venda' || dish) && (!editing || i.id !== editing.id))
-    .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-  return '<option value="">— escolha —</option>' + (dish ? ['compra', 'producao', 'venda'] : ['compra', 'producao']).map(k =>
-    `<optgroup label="${KIND_LABEL[k]}">` + opts.filter(o => o.kind === k).map(o =>
-      `<option value="${o.id}" ${o.id === selected ? 'selected' : ''}>${esc(o.name)} (${o.unit})</option>`).join('') + '</optgroup>').join('');
+  return all.filter(i => (i.kind !== 'venda' || dish) && (!editing || i.id !== editing.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true }));
 }
+const compLabel = c => c ? `${c.name} (${c.unit})` : '';
+
+let comp = null;   // lista aberta: { input, idx, list, hits, active }
+function compOpen(input, idx) {
+  compClose();
+  const list = document.createElement('div');
+  list.className = 'comp-list shadow';
+  list.addEventListener('mousedown', e => e.preventDefault());   // clicar na lista não tira o foco do campo
+  document.body.appendChild(list);
+  comp = { input, idx, list, hits: [], active: 0 };
+  input.select();
+  compFilter('');
+}
+function compPlace() {
+  if (!comp) return;
+  const r = comp.input.getBoundingClientRect(), below = innerHeight - r.bottom;
+  Object.assign(comp.list.style, { left: r.left + 'px', width: Math.max(r.width, 280) + 'px' });
+  if (below < 220 && r.top > below) { comp.list.style.top = ''; comp.list.style.bottom = (innerHeight - r.top) + 'px'; comp.list.style.maxHeight = Math.min(r.top - 8, 320) + 'px'; }
+  else { comp.list.style.bottom = ''; comp.list.style.top = r.bottom + 'px'; comp.list.style.maxHeight = Math.min(below - 8, 320) + 'px'; }
+}
+function compFilter(text) {
+  if (!comp) return;
+  const words = norm(text).split(/\s+/).filter(Boolean);
+  const match = i => { const n = norm(i.name); return words.every(w => n.includes(w)); };
+  // quem começa com o texto digitado vem primeiro dentro do grupo
+  const starts = i => words.length && norm(i.name).startsWith(words[0]) ? 0 : 1;
+  const choices = componentChoices().filter(match);
+  comp.hits = []; let html = '';
+  for (const [g, label] of COMP_GROUPS) {
+    const items = choices.filter(i => compGroup(i) === g).sort((a, b) => starts(a) - starts(b));
+    if (!items.length) continue;
+    html += `<div class="comp-group">${label}</div>`;
+    for (const i of items) { html += `<div class="comp-opt" data-n="${comp.hits.length}">${esc(i.name)} <span class="text-muted">(${i.unit})</span></div>`; comp.hits.push(i); }
+  }
+  comp.list.innerHTML = html || '<div class="comp-empty">Nada com esse nome. Use "Novo insumo" ou "Novo produzido".</div>';
+  comp.list.querySelectorAll('.comp-opt').forEach(el => el.addEventListener('click', () => compPick(comp.hits[+el.dataset.n])));
+  compActive(0);
+  compPlace();
+}
+function compActive(n) {
+  if (!comp || !comp.hits.length) return;
+  comp.active = (n + comp.hits.length) % comp.hits.length;
+  comp.list.querySelectorAll('.comp-opt').forEach(el => el.classList.toggle('active', +el.dataset.n === comp.active));
+  const el = comp.list.querySelector('.comp-opt.active'); if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function compKey(e) {
+  if (!comp) { if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); compOpen(e.target, +e.target.dataset.idx); } return; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); compActive(comp.active + 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); compActive(comp.active - 1); }
+  else if (e.key === 'Enter' || (e.key === 'Tab' && comp.input.value.trim())) { if (comp.hits.length) { e.preventDefault(); compPick(comp.hits[comp.active]); } }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); compClose(true); }
+}
+function compPick(c) {
+  if (!comp || !c) return;
+  const idx = comp.idx; compClose();
+  pickComponent(idx, c.id);
+  // vai direto para a quantidade da linha escolhida
+  const q = document.querySelector(`#recipe-body tr:nth-child(${idx + 1}) .qty-input`); if (q) q.focus();
+}
+// fecha a lista; se não escolheu nada, o campo volta a mostrar o componente da linha
+function compClose() {
+  if (!comp) return;
+  const { input, idx, list } = comp; comp = null; list.remove();
+  const l = lines[idx], c = l && all.find(i => i.id === l.component_id);
+  if (input.isConnected) input.value = compLabel(c);
+}
+addEventListener('resize', compPlace);
+document.addEventListener('scroll', compPlace, true);
+$('mItem').addEventListener('hide.bs.modal', () => compClose());
 
 function addLine() { lines.push({ component_id: null, quantity: null, unit: null }); renderLines(); }
 
@@ -658,7 +730,8 @@ function renderLines() {
     const c = all.find(i => i.id === l.component_id);
     if (c && !itemUnits(c).includes(l.unit)) l.unit = c.unit;
     return `<tr>
-      <td><select class="form-select form-select-sm" onchange="pickComponent(${idx}, +this.value)">${componentOptions(l.component_id)}</select></td>
+      <td><input class="form-control form-control-sm comp-input" data-idx="${idx}" value="${esc(compLabel(c))}" placeholder="Digite para buscar…" autocomplete="off"
+        onfocus="compOpen(this, ${idx})" onclick="if(!comp)compOpen(this, ${idx})" oninput="compFilter(this.value)" onkeydown="compKey(event)" onblur="compClose()"></td>
       <td><input class="form-control form-control-sm qty-input" inputmode="decimal" value="${l.quantity ?? ''}" oninput="lines[${idx}].quantity=parseNum(this.value);updateLine(${idx})"></td>
       <td>${c ? unitSelectFor(c, l.unit, `onchange="lines[${idx}].unit=this.value;updateLine(${idx})"`) : ''}
         <div class="help text-danger" id="lw-${idx}">${lineWarn(l, c)}</div></td>

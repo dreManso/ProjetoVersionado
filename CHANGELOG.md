@@ -2,6 +2,11 @@
 
 A versão aparece no menu do app, ao lado de "Cozinha".
 
+## 2.13.0 — 19/12/2026
+- Ficha técnica, escolha do componente: agora é só digitar parte do nome (ex.: "arroz" ou "arr") que a lista mostra apenas o que combina, sem acento e sem diferença de maiúscula. Setas sobem e descem, Enter escolhe e o cursor já vai para a quantidade. Esc fecha sem trocar.
+- Nova separação "Embalagem" na lista de componentes, junto de Comprado, Produzido e Prato. Entra nela todo item comprado com a categoria "Embalagens" (ou com nome começando por "Embalagem"). Ao cadastrar uma embalagem nova, coloque a categoria "Embalagens".
+- Dentro de cada separação, os itens aparecem sempre em ordem alfabética, inclusive os cadastrados depois.
+
 ## 2.12.1 — 18/12/2026
 - Corrigido: ao arrastar itens na lista aparecia o erro "api.reorderItems is not a function". O navegador tinha guardado a tela nova junto com um arquivo antigo de antes da atualização. Agora cada tela pede os arquivos da versão instalada (o endereço muda a cada versão), então uma atualização nunca mais mistura arquivo novo com arquivo velho, e não é preciso apertar Ctrl+F5.
 
